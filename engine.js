@@ -3,10 +3,10 @@ const SHELL_CSS=":root{color-scheme:dark;--bg:#12141a;--card:#1b1e26;--line:#2b3
 const SHELL_HTML="<div id=\"wrap\"><div id=\"stage\"><canvas id=\"cv\" width=\"1080\" height=\"1920\"></canvas><div id=\"cap\"></div></div>\n<div id=\"panel\"><div><h1 id=\"ttl\"></h1><div class=\"sub\">1080x1920 \u00b7 30 fps \u00b7 locked to your voiceover \u00b7 MP4 with audio</div></div>\n<div class=\"chips\"><span class=\"chip bad\" id=\"cAudio\">Voiceover: not loaded</span><span class=\"chip\" id=\"cSync\">Sync: estimated</span><span class=\"chip\" id=\"cCodec\">Export: ready</span></div>\n<div class=\"card\"><h3>1 \u00b7 Voiceover (the only thing you provide)</h3>\n<div id=\"drop\">Drop your voiceover MP3 anywhere on this page, or <label class=\"btn pri\" style=\"display:inline-block;margin-left:4px\">Choose MP3<input type=\"file\" id=\"fv\" accept=\"audio/*,.mp3,.wav,.m4a\" hidden></label></div></div>\n<div class=\"card\"><h3>2 \u00b7 Preview</h3><div class=\"row\"><button id=\"bPlay\" class=\"pri\">&#9654; Play</button><input type=\"range\" id=\"scrub\" min=\"0\" max=\"1000\" value=\"0\"><span id=\"tl\">0.0 / 0.0</span></div>\n<div class=\"row\"><button id=\"bSheet\">Expressions</button><button id=\"bPose\">Poses</button><button id=\"bThumb\">Save thumbnail</button><label><input type=\"checkbox\" id=\"capT\"> Preview captions (never exported)</label></div></div>\n<div class=\"card\"><h3>3 \u00b7 Export (voiceover + music + sound effects are inside the MP4)</h3>\n<div class=\"row\"><button id=\"bExp\" class=\"pri\">Export MP4 with audio</button><button id=\"bTest\">Test 5 s</button><button id=\"bWav\">Audio only (WAV)</button><button id=\"bCancel\" hidden>Cancel</button></div>\n<div id=\"prog\" hidden><div id=\"bar\"></div></div><div id=\"ptxt\"></div><div id=\"msg\">Drop your MP3 first, then export. If you press Export before loading it, the tool asks for the MP3 and starts exporting by itself.</div></div>\n<div class=\"card\"><h3>Shots (timing nudges, 0.1 s)</h3><div id=\"list\"></div></div>\n<div class=\"card\"><h3>Quality check</h3><pre id=\"qa\"></pre></div></div></div>";
 
 /* ===== 1. CHARACTER MODULE (FROZEN in v2. Copy verbatim. Never edit. Never draw a person anywhere else.) ===== */
-const INK='#0b0b0b',HEAD_FILL='#ffffff',HEAD_SHADE='#e3e3e3',D2R=Math.PI/180;
+const INK='#050505',HEAD_FILL='#ffffff',HEAD_SHADE='#ffffff',D2R=Math.PI/180;
 const CAST={ /* H = height, R = head radius (design units; feet at y=0) */
-  TALL:{H:1000,R:148,eye:.21,pupil:.46,eyeGap:.34,hair:0,browW:.46},
-  SHORT:{H:820,R:118,eye:.31,pupil:.40,eyeGap:.36,hair:3,browW:.42}};
+  TALL:{H:1000,R:158,eye:.25,pupil:.47,eyeGap:.40,hair:0,browW:.50},
+  SHORT:{H:975,R:170,eye:.25,pupil:.45,eyeGap:.40,hair:3,browW:.50}};
 /* lid 0 open..1 shut | bY brow lift | bA brow angle (+ angry V, - worried) | eS eye scale | pS pupil scale | fx eye effect | tint head colour */
 const EXPR={
   neutral:{lidL:.12,lidR:.12,bYL:0,bYR:0,bAL:0,bAR:0,eS:1,pS:1,mouth:'line'},
@@ -67,7 +67,7 @@ function walkPose(ph,run){const a=run?55:34,s=Math.sin(ph),c=Math.cos(ph),e=run?
 function charState(key,pose,expr,t,o={}){const P=pose,E=expr,seed=o.seed||0,bl=blinkAt(t,seed),sw=Math.sin(t*1.3+seed)*2.5,os=(P.osc||0)*Math.sin(t*11+seed);
   return Object.assign({},P,{armF:P.armF.map((v,i)=>v+sw*.6+(i?os:0)),armB:P.armB.map(v=>v-sw*.6),lean:P.lean+sw*.3,
     e:Object.assign({},E,{lidL:Math.min(1,E.lidL+bl),lidR:Math.min(1,E.lidR+bl)}),
-    look:o.look||0,lookY:o.lookY||0,breath:Math.sin(t*2.2+seed)*.006,t,worn:o.worn,held:o.held})}
+    look:o.look||0,lookY:o.lookY||0,breath:Math.sin(t*2.2+seed)*.006,t,worn:o.worn,held:o.held,poseName:o.poseName||'stand',poseFromName:o.poseFromName||o.poseName||'stand',exprName:o.exprName||'neutral',exprFromName:o.exprFromName||o.exprName||'neutral',poseMix:o.poseMix??1,exprMix:o.exprMix??1})}
 /* things a hand can hold (design units, drawn upright at the hand): {type,color,text} */
 const HELD={
   paper:(c,h)=>{c.fillStyle='#fff';c.lineWidth=7;c.beginPath();c.roundRect(-70,-250,150,190,8);c.fill();c.stroke();c.lineWidth=5;for(let i=0;i<4;i++){c.beginPath();c.moveTo(-45,-215+i*36);c.lineTo(55,-215+i*36);c.stroke()}},
@@ -80,24 +80,29 @@ const HELD={
   gavel:(c,h)=>{c.lineWidth=12;c.beginPath();c.moveTo(0,0);c.lineTo(10,-120);c.stroke();c.fillStyle='#8a5a3b';c.lineWidth=7;c.beginPath();c.roundRect(-40,-175,100,64,10);c.fill();c.stroke()},
   magnifier:(c,h)=>{c.lineWidth=11;c.beginPath();c.moveTo(0,0);c.lineTo(40,-110);c.stroke();c.fillStyle='rgba(120,190,240,.45)';c.beginPath();c.arc(70,-190,78,0,7);c.fill();c.stroke()}};
 /* x,y = feet position, s = scale (1 = H px tall), dir = 1 faces right / -1 faces left */
+const CHAR_ASSET_ROOT=(()=>{const s=document.currentScript&&document.currentScript.src||location.href;return new URL('assets/characters/',s).href})();
+const CHAR_IMAGE_CACHE={};
+function charImage(name){if(!CHAR_IMAGE_CACHE[name]){const im=new Image();im.src=CHAR_ASSET_ROOT+name+'.png';im.onload=()=>{if(typeof draw==='function'&&cv&&ctx)draw(tpos)};CHAR_IMAGE_CACHE[name]=im}return CHAR_IMAGE_CACHE[name]}
+const BODY_SPRITES={stand:'neutral',hips:'confident',point:'pointing',armsUp:'surprised',shrug:'explaining',think:'thinking',hold:'introducing',slump:'sad-down',cower:'sad-down',flail:'excited',sit:'sitting',lie:'sitting',wave:'talking',facepalm:'thinking-deep',bow:'thinking-deep',reach:'presenting',sneak:'taking-a-look',sick:'sad-down',clap:'excited',cheer:'excited'};
+const FACE_SPRITES={neutral:'normal',deadpan:'bored',skeptical:'confused',smug:'happy',annoyed:'annoyed',worried:'worried',shocked:'shocked',scared:'shocked',confused:'confused',happy:'happy',laugh:'excited',angry:'angry',sad:'sad',scream:'shocked',sleepy:'bored',proud:'happy',sly:'annoyed',hopeful:'happy',sick:'sad',dizzy:'confused',evil:'angry',awe:'surprised',greedy:'happy',pleading:'worried'};
+function drawSpriteFrame(ctx,key,poseName,exprName,x,y,s,dir,alpha){
+  const C=CAST[key],H=C.H,p=BODY_SPRITES[poseName]||'neutral',e=FACE_SPRITES[exprName]||'normal';
+  ctx.save();ctx.globalAlpha*=alpha;
+  /* Use the exact approved full-body cutout for each character's reference pose. */
+  const isRef=poseName==='stand'&&((key==='TALL'&&(exprName==='deadpan'||exprName==='neutral'))||(key==='SHORT'&&(exprName==='worried'||exprName==='neutral')));
+  if(isRef){const im=charImage(key==='TALL'?'approved-tall':'approved-short');if(im.complete&&im.naturalWidth){const h=H,w=h*im.naturalWidth/im.naturalHeight;ctx.drawImage(im,x-w*s/2,y-h*s,w*s,h*s)}ctx.restore();return}
+  const body=charImage('pose-'+p+'-source'),face=charImage('face-'+key.toLowerCase()+'-'+e+'-clean');
+  const bh=H*(key==='TALL'?.735:.70),fh=H*(key==='TALL'?.265:.305);
+  if(body.complete&&body.naturalWidth){const bw=bh*body.naturalWidth/body.naturalHeight*.75;ctx.save();ctx.translate(x,y);if(dir<0)ctx.scale(-1,1);ctx.drawImage(body,-bw*s/2,-bh*s,bw*s,bh*s);ctx.restore()}
+  if(face.complete&&face.naturalWidth){const fw=fh*face.naturalWidth/face.naturalHeight,fy=-bh+H*.005;ctx.drawImage(face,(x-fw*s/2),y+(fy-fh)*s,fw*s,fh*s)}
+  ctx.restore()
+}
+/* 2D sprite rig: supplied source poses and expressions blend as discrete artwork frames. */
 function drawChar(ctx,key,S,x,y,s,dir){
-  const C=CAST[key],H=C.H,R=C.R,LW=R*.075,AW=R*.1,torso=.3*H,leg=H-2*R-torso,th=leg/2,sh=leg/2,ua=.19*H,fa=.19*H;
-  ctx.save();ctx.translate(x,y);ctx.scale(s*(dir||1),s);ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=INK;ctx.fillStyle=INK;
-  const yEnd=L=>th*Math.cos(L[0]*D2R)+sh*Math.cos(L[1]*D2R);
-  const kk=Math.min(1,Math.abs(S.rot||0)/88),hipY=-mixN(Math.max(yEnd(S.legF),yEnd(S.legB)),(S.hipY||.12)*H,kk)-(S.bob?S.bob*H:0);
-  ctx.translate(0,hipY);ctx.rotate((S.rot||0)*D2R);
-  const seg=(sx,sy,a1,l1,a2,l2,w)=>{const x1=sx+Math.sin(a1*D2R)*l1,y1=sy+Math.cos(a1*D2R)*l1,x2=x1+Math.sin(a2*D2R)*l2,y2=y1+Math.cos(a2*D2R)*l2;
-    ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();return[x2,y2]};
-  const hand=(p,hd)=>{if(hd&&HELD[hd.type]){ctx.save();ctx.translate(p[0],p[1]);ctx.strokeStyle=INK;ctx.fillStyle=INK;ctx.lineJoin='round';HELD[hd.type](ctx,Object.assign({t:S.t},hd));ctx.restore()}
-    ctx.fillStyle=INK;ctx.beginPath();ctx.ellipse(p[0],p[1],.03*H,.026*H,0,0,7);ctx.fill()};
-  const foot=(p,a)=>{ctx.save();ctx.translate(p[0]+.028*H,p[1]-.012*H);ctx.rotate(-a*.3*D2R);ctx.beginPath();ctx.ellipse(0,0,.05*H,.021*H,0,0,7);ctx.fill();ctx.restore()};
-  const leg_=L=>foot(seg(0,0,L[0],th,L[1],sh,AW),L[1]),shY=-torso*.9,hd=S.held||{};
-  leg_(S.legB);hand(seg(0,shY,S.armB[0],ua,S.armB[1],fa,AW),hd.B);
-  ctx.save();ctx.rotate(S.lean*D2R);
-  ctx.lineWidth=AW;ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(-S.lean*.4,-torso*.5,0,-torso);ctx.stroke();
-  ctx.save();ctx.translate(0,-torso-R*.96+S.breath*H);ctx.rotate(S.tilt*D2R);drawHead(ctx,C,S,R,LW,AW);ctx.restore();ctx.restore();
-  leg_(S.legF);ctx.save();ctx.rotate(S.lean*D2R);hand(seg(0,shY,S.armF[0],ua,S.armF[1],fa,AW),hd.F);ctx.restore();
-  ctx.restore()}
+  const pm=clamp(S.poseMix??1),em=clamp(S.exprMix??1),mixFrame=Math.min(pm,em),fromPose=S.poseFromName||S.poseName||'stand',toPose=S.poseName||'stand',fromExpr=S.exprFromName||S.exprName||'neutral',toExpr=S.exprName||'neutral';
+  if(fromPose===toPose&&fromExpr===toExpr){drawSpriteFrame(ctx,key,toPose,toExpr,x,y,s,dir,1);return}
+  drawSpriteFrame(ctx,key,fromPose,fromExpr,x,y,s,dir,1-mixFrame);drawSpriteFrame(ctx,key,toPose,toExpr,x,y,s,dir,mixFrame)
+}
 const WORN={ /* ONE worn item per character at a time: cap helmet goggles glasses crown tophat beret */
   cap:(c,R,LW,col)=>{const a=Math.asin(.55/1.05);c.fillStyle=col||'#d94f3d';c.lineWidth=LW;c.beginPath();c.arc(0,0,R*1.05,Math.PI+a,2*Math.PI-a);c.closePath();c.fill();c.stroke();
     c.beginPath();c.moveTo(R*.1,-R*.55);c.quadraticCurveTo(R*1.1,-R*.62,R*1.5,-R*.42);c.lineTo(R*.1,-R*.46);c.closePath();c.fill();c.stroke()},
@@ -114,9 +119,8 @@ function drawHead(ctx,C,S,R,LW,AW){
   const E=S.e,HF=E.tint||HEAD_FILL;
   if(C.hair){ctx.lineWidth=AW*.8;for(let i=0;i<C.hair;i++){const a=(-90+(i-(C.hair-1)/2)*26)*D2R,x0=Math.cos(a)*R,y0=Math.sin(a)*R,L=R*.34+(i%2)*R*.1,w=Math.sin(S.t*3+i)*.02;
     ctx.beginPath();ctx.moveTo(x0,y0);ctx.quadraticCurveTo(x0+Math.cos(a)*L*.6+R*.1*(i-1),y0+Math.sin(a)*L*.7,x0+Math.cos(a+w)*L+R*.05*(i-1),y0+Math.sin(a)*L);ctx.stroke()}}
-  ctx.fillStyle=HF;ctx.beginPath();ctx.arc(0,0,R,0,7);ctx.fill();
-  ctx.save();ctx.beginPath();ctx.arc(0,0,R,0,7);ctx.clip();ctx.fillStyle=HEAD_SHADE;ctx.beginPath();ctx.arc(-R*.22,-R*.2,R*1.08,0,7);ctx.arc(0,0,R*1.6,0,7,true);ctx.fill('evenodd');ctx.restore();
-  ctx.lineWidth=LW;ctx.strokeStyle=INK;ctx.beginPath();ctx.arc(0,0,R,0,7);ctx.stroke();
+  ctx.fillStyle=HF;ctx.beginPath();ctx.ellipse(0,0,R*1.08,R,0,0,7);ctx.fill();
+  ctx.lineWidth=LW;ctx.strokeStyle=INK;ctx.beginPath();ctx.ellipse(0,0,R*1.08,R,0,0,7);ctx.stroke();
   const fx=S.look*R*.3,fy=S.lookY*R*.12-R*.02,eR=R*C.eye*E.eS,pR=eR*C.pupil*E.pS,gap=R*C.eyeGap,sk=E.shake?Math.sin(S.t*60)*R*.012:0;
   const eyes=[[fx-gap*(1-.1*Math.max(0,S.look)),fy,E.lidL,E.bYL,E.bAL,-1],[fx+gap*(1-.1*Math.max(0,-S.look)),fy,E.lidR,E.bYR,E.bAR,1]];
   for(const[ex,ey,lid,by,ba,side]of eyes){
@@ -167,7 +171,7 @@ function camAt(sh,t){const kf=sh._cam,k=clamp((t-sh.t0)/(sh.t1-sh.t0));let i=0;w
 function applyCam(ctx,c,par=1){ctx.translate(W/2,HH/2);ctx.rotate(c.r*Math.PI/180);const z=1+(c.z-1)*par;ctx.scale(z,z);ctx.translate(-(c.x-W/2)*par-W/2,-(c.y-HH/2)*par-HH/2)}
 /* what an actor does at shot-time lt: poses and expressions BLEND over 0.18 s (no popping) */
 function actorNow(a,lt){const ks=a._ks;let i=0;while(i<ks.length-1&&lt>=ks[i+1].at)i++;const K=ks[i],P=ks[i-1]||K,u=i?EZ.inout(clamp((lt-K.at)/.18)):1;
-  return{pose:blendPose(P.P,K.P,u),expr:blendExpr(P.E,K.E,u),look:mix(P.look,K.look,u),lookY:mix(P.lookY,K.lookY,u),held:K.held,worn:K.worn,pop:i&&K.pop?Math.max(0,1-(lt-K.at)/.2):0}}
+  return{pose:blendPose(P.P,K.P,u),expr:blendExpr(P.E,K.E,u),poseName:K.pose,poseFromName:P.pose,exprName:K.expr,exprFromName:P.expr,poseMix:u,exprMix:u,look:mix(P.look,K.look,u),lookY:mix(P.lookY,K.lookY,u),held:K.held,worn:K.worn,pop:i&&K.pop?Math.max(0,1-(lt-K.at)/.2):0}}
 function strideOf(key,s,run){const C=CAST[key],L=(C.H-2*C.R-.3*C.H)*UNIT*s;return 2*L*Math.sin((run?55:34)*D2R)}
 function drawShot(ctx,sh,t,camO){
   const c=camO||camAt(sh,t),sc=SCENES[sh.scene],lt=Math.max(0,t-sh.t0),k=clamp((t-sh.t0)/(sh.t1-sh.t0));CAM=c;
@@ -183,7 +187,7 @@ function drawShot(ctx,sh,t,camO){
       else if(wk&&moving)pose=walkPose(Math.abs(X-a.x[0])/strideOf(a.c,a.s||1,a.run)*Math.PI,a.run);
       const dir=a.dir??(moving?(Math.sign(a.x[1]-a.x[0])||1):1);
       const lk=st.look;
-      const S=charState(a.c,pose,st.expr,t,{look:lk,lookY:st.lookY,seed:a.seed??(a.c==='TALL'?0:a.c==='SHORT'?1:2),worn:st.worn||LOCKED_WORN[a.c],held:st.held});
+      const S=charState(a.c,pose,st.expr,t,{look:lk,lookY:st.lookY,seed:a.seed??(a.c==='TALL'?0:a.c==='SHORT'?1:2),worn:st.worn||LOCKED_WORN[a.c],held:st.held,poseName:st.poseName,poseFromName:st.poseFromName,exprName:st.exprName,exprFromName:st.exprFromName,poseMix:st.poseMix,exprMix:st.exprMix});
       HEADS.push([px,py-s*(C.H-C.R),s*C.R]);
       if(!a.noShadow){ctx.save();ctx.fillStyle='rgba(20,20,30,.11)';ctx.beginPath();ctx.ellipse(px,py+4,s*C.H*.17,s*C.H*.035,0,0,7);ctx.fill();ctx.restore()}
       ctx.save();ctx.translate(px,py);ctx.scale(1+st.pop*.07,1-st.pop*.07);ctx.translate(-px,-py);drawChar(ctx,a.c,S,px,py,s,dir);ctx.restore()}});
@@ -534,8 +538,8 @@ async function recordRealtime(limit){busy(true);cancelled=false;try{pause();cons
     try{s.stop()}catch(e){}rec.stop();await done;if(!cancelled){dl(new Blob(ch,{type:'video/webm'}),slug()+'.webm');say('Saved '+slug()+'.webm with audio. Convert to MP4 in any editor if needed.','ok')}}catch(e){say('Recording failed: '+(e.message||e),'bad')}finally{busy(false);draw(tpos)}}
 function sheet(kind){pause();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#f3f0ea';ctx.fillRect(0,0,W,HH);ctx.font='22px system-ui';
   if(kind==='expr'){Object.keys(EXPR).forEach((n,i)=>{const row=Math.floor(i/2),col=(i%2)*2;for(const[k,c]of[['TALL',col],['SHORT',col+1]]){const x=c*270,y=row*160,C=CAST[k],s=.5;ctx.save();ctx.beginPath();ctx.rect(x,y,270,160);ctx.clip();
-      drawChar(ctx,k,charState(k,POSE.stand,EXPR[n],.5,{look:.5,worn:LOCKED_WORN[k]}),x+135,y+82+s*(C.H-C.R),s,1);ctx.restore()}ctx.fillStyle='#444';ctx.fillText(n,col*270+8,row*160+24)});$('qa').textContent='Expression sheet: TALL and SHORT, every expression.'}
-  else{Object.keys(POSE).forEach((n,i)=>{const x=(i%4)*270,y=Math.floor(i/4)*320;ctx.save();ctx.beginPath();ctx.rect(x,y,270,320);ctx.clip();let px=x+80;for(const k of['TALL','SHORT']){drawChar(ctx,k,charState(k,POSE[n],EXPR.neutral,.5,{look:.5}),px,y+290,.25,1);px+=110}ctx.restore();ctx.fillStyle='#444';ctx.fillText(n,x+8,y+26)});$('qa').textContent='Pose sheet: both characters in every pose.'}}
+      drawChar(ctx,k,charState(k,POSE.stand,EXPR[n],.5,{look:.5,worn:LOCKED_WORN[k],poseName:'stand',exprName:n}),x+135,y+82+s*(C.H-C.R),s,1);ctx.restore()}ctx.fillStyle='#444';ctx.fillText(n,col*270+8,row*160+24)});$('qa').textContent='Expression sheet: TALL and SHORT, every expression.'}
+  else{Object.keys(POSE).forEach((n,i)=>{const x=(i%4)*270,y=Math.floor(i/4)*320;ctx.save();ctx.beginPath();ctx.rect(x,y,270,320);ctx.clip();let px=x+80;for(const k of['TALL','SHORT']){drawChar(ctx,k,charState(k,POSE[n],EXPR.neutral,.5,{look:.5,poseName:n,exprName:'neutral'}),px,y+290,.25,1);px+=110}ctx.restore();ctx.fillStyle='#444';ctx.fillText(n,x+8,y+26)});$('qa').textContent='Pose sheet: both characters in every pose.'}}
 function loadMuxer(){if(typeof Mp4Muxer!=='undefined')return;const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js';document.head.appendChild(s)}
 function boot(){document.head.insertAdjacentHTML('beforeend','<style>'+SHELL_CSS+'</style>');document.body.insertAdjacentHTML('afterbegin',SHELL_HTML);cv=$('cv');ctx=cv.getContext('2d');loadMuxer();$('ttl').textContent=TITLE;document.title=TITLE;buildWords();estimateTimeline();const log=relayout();report(log);list();draw(0);
   $('bPlay').onclick=()=>playing?pause():play();$('scrub').oninput=()=>{pause();tpos=$('scrub').value/1000*TOTAL;draw(tpos)};$('capT').onchange=()=>draw(tpos);
